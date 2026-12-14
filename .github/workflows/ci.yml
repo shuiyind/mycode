@@ -1,0 +1,42 @@
+# JavaScript / Node.js CI
+# 閫傜敤: mycode, LeishenAuto-fix
+# 浣跨敤鍓? 纭 package.json 瀛樺湪锛屾寜闇€璋冩暣鑴氭湰
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Lint & Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npx eslint . --max-warnings=0 || true  # 棣栨鎺ュ叆鍏堣瀵?
+      - name: Build
+        run: |
+          if grep -q '"build"' package.json; then
+            npm run build
+          else
+            echo "No build script found, skipping"
+          fi
