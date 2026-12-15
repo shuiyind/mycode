@@ -3,7 +3,7 @@
 // @name:zh-CN   视频流监控
 // @name:zh-TW   影像流監控
 // @namespace    https://github.com/shuiyind/mycode
-// @version      1.6.1
+// @version      1.6.2
 // @description  Real-time monitoring of IP location, smooth network speed, and MB/s conversion for YouTube/Bilibili.
 // @author       shuiyind
 // @match        *://www.bilibili.com/video/*
@@ -243,23 +243,17 @@
         }
     }
 
-    // 面板每秒重渲染 Speed 行（迷你图/数值刷新），注入的标注会被重渲染抹掉，
-    // 与主循环的每秒扫描错相就形成 1 秒闪烁；用 MutationObserver 捕获重渲染，
-    // 80ms 防抖后补回标注，把消失窗口压到感知不到的级别。
+    // 面板每秒重渲染 Speed 行（迷你图/数值刷新），注入的标注会被重渲染抹掉。
+    // MutationObserver 回调运行在微任务检查点、浏览器 paint 之前，回调里同步补跑
+    // 就能让"抹除→补回"落在同一帧内，屏幕上看不到空窗；防抖反而会把它推到下一帧。
+    // 重复回调由标注文本相等判断兜住：空扫描、无写入、无自循环。
     let biliPanelObserver = null;
-    let biliEnhanceDebounce = null;
 
     function setupBiliPanelObserver() {
         if (!isBili || biliPanelObserver) return;
         const root = document.querySelector('.bpx-player-container');
         if (!root) return;
-        biliPanelObserver = new MutationObserver(() => {
-            if (biliEnhanceDebounce) return;
-            biliEnhanceDebounce = setTimeout(() => {
-                biliEnhanceDebounce = null;
-                enhanceBiliSpeedLines();
-            }, 80);
-        });
+        biliPanelObserver = new MutationObserver(() => enhanceBiliSpeedLines());
         biliPanelObserver.observe(root, { childList: true, subtree: true, characterData: true });
     }
 
