@@ -3,7 +3,7 @@
 // @name:zh-CN   视频流监控
 // @name:zh-TW   影像流監控
 // @namespace    https://github.com/shuiyind/mycode
-// @version      1.5.1
+// @version      1.6.0
 // @description  Real-time monitoring of IP location, smooth network speed, and MB/s conversion for YouTube/Bilibili.
 // @author       shuiyind
 // @match        *://www.bilibili.com/video/*
@@ -155,11 +155,9 @@
         console.warn('[Video Stream Monitor] PerformanceObserver not supported');
     }
 
-    // ==================== 原生统计增强 ====================
+    // ==================== 原生统计增强（YouTube） ====================
     function enhanceNativeStats() {
-        const selectors = isBili
-            ? '.bpx-player-info-panel .info-line, .bilibili-player-video-info-panel-line'
-            : '.ytp-sfn-content tr, .ytp-sfn-content > div';
+        const selectors = '.ytp-sfn-content tr, .ytp-sfn-content > div';
 
         document.querySelectorAll(selectors).forEach(line => {
             const text = line.innerText;
@@ -179,11 +177,6 @@
                     if (!isNaN(kbps) && kbps > 0) {
                         const mbpsValue = (kbps / 8000).toFixed(2);
 
-                        if (isBili && /video\s*speed/i.test(text)) {
-                            panelVideoKbps = kbps;
-                            panelVideoKbpsAt = Date.now();
-                        }
-
                         if (!existingAddon) {
                             existingAddon = document.createElement('span');
                             existingAddon.className = 'mbps-addon';
@@ -197,45 +190,56 @@
         });
     }
 
-    // ==================== B站信息面板观察 ====================
-    function setupBiliObserver() {
-        if (!isBili) return;
+    // ==================== B站统计面板适配 ====================
+    // 新版播放器（4.10.x）统计面板的 Speed 行带 SVG 迷你图，类名选择器易失效；
+    // 这里不依赖类名：按 Kbps 文本节点定位 Video Speed / Audio Speed 两行，
+    // 在值节点的兄弟位置插入 MB/s 标注（兄弟节点可避免解析时自我污染）。
+    function enhanceBiliSpeedLines() {
+        const root = document.querySelector('.bpx-player-container') || document.body;
+        const textNodes = [];
+        (function walk(n) {
+            n.childNodes.forEach(c => {
+                if (c.nodeType === 3) textNodes.push(c);
+                else if (c.nodeType === 1) walk(c);
+            });
+        })(root);
 
-        let debounceTimer = null;
-        const observer = new MutationObserver(function (mutations) {
-            let shouldUpdate = false;
-            for (const mutation of mutations) {
-                if (shouldUpdate) break;
-                if (mutation.type === 'characterData') { shouldUpdate = true; break; }
-                for (const node of mutation.addedNodes) {
-                    if (node.nodeType === 1 && node.querySelector &&
-                        (node.classList.contains('info-line') || node.querySelector('.info-line'))) {
-                        shouldUpdate = true; break;
-                    }
-                }
-            }
-            if (shouldUpdate && !debounceTimer) {
-                debounceTimer = setTimeout(() => { debounceTimer = null; enhanceNativeStats(); }, 100);
-            }
-        });
+        const seen = new Set();
+        for (const tn of textNodes) {
+            if (!(tn.nodeValue || '').includes('Kbps')) continue;
 
-        const attach = () => {
-            const panel = document.querySelector('.bpx-player-info-panel');
-            if (panel) {
-                observer.observe(panel, { childList: true, subtree: true, characterData: true });
-                bootObserver.disconnect();
-                setTimeout(enhanceNativeStats, 50);
+            let row = tn.parentElement;
+            for (let i = 0; i < 6 && row; i++) {
+                const rowText = row.textContent || '';
+                // 行内应恰好含一个 Kbps 值：排除含多行的面板级容器，避免误挂到 DataRate 等行
+                if (/(Speed|速度)/i.test(rowText) &&
+                    (rowText.match(/Kbps/g) || []).length === 1 &&
+                    rowText.length < 200) break;
+                row = row.parentElement;
             }
-        };
+            const rowText = row ? (row.textContent || '') : '';
+            if (!row || !/(Speed|速度)/i.test(rowText) ||
+                (rowText.match(/Kbps/g) || []).length !== 1 || seen.has(row)) continue;
+            seen.add(row);
 
-        // 仅观察 documentElement 的顶层 childList，不用 subtree 避免全树监听
-        const bootObserver = new MutationObserver(attach);
-        bootObserver.observe(document.documentElement, { childList: true, subtree: false });
-        attach();
-        setTimeout(() => bootObserver.disconnect(), 60000);
+            const matched = rowText.replace(/,/g, '').match(/([\d.]+)\s*Kbps/);
+            const kbps = matched ? parseFloat(matched[1]) : NaN;
+            if (!isNaN(kbps) && kbps > 0 && /video\s*speed/i.test(rowText)) {
+                panelVideoKbps = kbps;
+                panelVideoKbpsAt = Date.now();
+            }
+            if (isNaN(kbps) || kbps <= 0) continue;
+
+            let addon = tn.parentElement.nextElementSibling;
+            if (!addon || !addon.classList || !addon.classList.contains('mbps-addon')) {
+                addon = document.createElement('span');
+                addon.className = 'mbps-addon';
+                addon.style.cssText = "color:#00ff00;font-weight:bold;margin-left:5px;";
+                tn.parentElement.after(addon);
+            }
+            addon.innerText = `(${(kbps / 8000).toFixed(2)} MB/s)`;
+        }
     }
-
-    if (isBili) setupBiliObserver();
 
     // ==================== B站码率估算 ====================
     function getStreamBitrate(video) {
@@ -280,6 +284,7 @@
         if (paused) return;
 
         injectUI();
+        if (isBili) enhanceBiliSpeedLines();
 
         const video = document.querySelector('video');
         let speed = null;
