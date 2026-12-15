@@ -3,7 +3,7 @@
 // @name:zh-CN   视频流监控
 // @name:zh-TW   影像流監控
 // @namespace    https://github.com/shuiyind/mycode
-// @version      1.6.0
+// @version      1.6.1
 // @description  Real-time monitoring of IP location, smooth network speed, and MB/s conversion for YouTube/Bilibili.
 // @author       shuiyind
 // @match        *://www.bilibili.com/video/*
@@ -237,8 +237,30 @@
                 addon.style.cssText = "color:#00ff00;font-weight:bold;margin-left:5px;";
                 tn.parentElement.after(addon);
             }
-            addon.innerText = `(${(kbps / 8000).toFixed(2)} MB/s)`;
+            // 相等时不赋值：避免 innerText 写入触发 characterData 变异、observer 自循环
+            const newText = `(${(kbps / 8000).toFixed(2)} MB/s)`;
+            if (addon.innerText !== newText) addon.innerText = newText;
         }
+    }
+
+    // 面板每秒重渲染 Speed 行（迷你图/数值刷新），注入的标注会被重渲染抹掉，
+    // 与主循环的每秒扫描错相就形成 1 秒闪烁；用 MutationObserver 捕获重渲染，
+    // 80ms 防抖后补回标注，把消失窗口压到感知不到的级别。
+    let biliPanelObserver = null;
+    let biliEnhanceDebounce = null;
+
+    function setupBiliPanelObserver() {
+        if (!isBili || biliPanelObserver) return;
+        const root = document.querySelector('.bpx-player-container');
+        if (!root) return;
+        biliPanelObserver = new MutationObserver(() => {
+            if (biliEnhanceDebounce) return;
+            biliEnhanceDebounce = setTimeout(() => {
+                biliEnhanceDebounce = null;
+                enhanceBiliSpeedLines();
+            }, 80);
+        });
+        biliPanelObserver.observe(root, { childList: true, subtree: true, characterData: true });
     }
 
     // ==================== B站码率估算 ====================
@@ -284,7 +306,10 @@
         if (paused) return;
 
         injectUI();
-        if (isBili) enhanceBiliSpeedLines();
+        if (isBili) {
+            setupBiliPanelObserver();
+            enhanceBiliSpeedLines();
+        }
 
         const video = document.querySelector('video');
         let speed = null;
