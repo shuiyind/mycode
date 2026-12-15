@@ -3,7 +3,7 @@
 // @name:zh-CN   视频流监控
 // @name:zh-TW   影像流監控
 // @namespace    https://github.com/shuiyind/mycode
-// @version      1.5.0
+// @version      1.5.1
 // @description  Real-time monitoring of IP location, smooth network speed, and MB/s conversion for YouTube/Bilibili.
 // @author       shuiyind
 // @match        *://www.bilibili.com/video/*
@@ -65,11 +65,6 @@
     infoSpan.id = 'native-monitor-info';
     infoSpan.style.cssText = "margin:0 15px;white-space:nowrap;font-size:13px;color:#00ff00;display:inline-block;vertical-align:middle;font-weight:bold;text-shadow:1px 1px 1px rgba(0,0,0,0.8);pointer-events:none;z-index:100;";
 
-    // B站详情页页面级悬浮徽章：常驻显示，不依赖播放器控制栏显隐
-    const pageBadge = document.createElement('div');
-    pageBadge.id = 'native-monitor-page-badge';
-    pageBadge.style.cssText = "position:fixed;top:64px;right:12px;z-index:9999;pointer-events:none;padding:4px 10px;border-radius:4px;background:rgba(0,0,0,0.55);font-size:12px;color:#00ff00;font-weight:bold;white-space:nowrap;text-shadow:1px 1px 1px rgba(0,0,0,0.8);";
-
     function injectUI() {
         if (!document.getElementById('native-monitor-info')) {
             const target = isBili
@@ -82,9 +77,6 @@
                 if (!isBili) infoSpan.style.lineHeight = "48px";
                 target.prepend(infoSpan);
             }
-        }
-        if (isBili && !document.getElementById('native-monitor-page-badge')) {
-            document.body.appendChild(pageBadge);
         }
     }
 
@@ -307,13 +299,7 @@
         if (speed !== null) {
             smoothSpeedText = speed.toFixed(2) + " MB/s";
         }
-        const badgeText = `${locationInfo} | ${smoothSpeedText}`;
-        infoSpan.textContent = badgeText;
-        if (isBili) {
-            pageBadge.textContent = badgeText;
-            // 全屏时隐藏悬浮徽章，避免与控制栏徽章重复
-            pageBadge.style.display = document.fullscreenElement ? 'none' : '';
-        }
+        infoSpan.textContent = `${locationInfo} | ${smoothSpeedText}`;
     }, TICK_INTERVAL);
 
     // YouTube 需要额外的统计增强循环
