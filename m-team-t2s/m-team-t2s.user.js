@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         M-Team 繁简转换 (OpenCC 优化版)
 // @namespace    https://github.com/shuiyind/mycode
-// @version      1.7
+// @version      1.7.0
 // @description  简体字站点 M-Team 繁体转简体，基于 OpenCC-JS 零渲染延迟
 // @author       shuiyind
 // @match        https://*.m-team.cc/*
